@@ -46,3 +46,43 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  mcp-registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment:
+      name: mcp-registry
+      url: https://registry.modelcontextprotocol.io/v0/servers?search=health.voa/rnds
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish on MCP Registry
+        env:
+          MCP_PUBLISHER_VERSION: 1.8.2
+          MCP_PUBLISHER_SHA256: d0554112d8f7affad9a10041776d63129a60b163c05036ae26caf73ecbbd89c8
+          MCP_REGISTRY_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$MCP_REGISTRY_PRIVATE_KEY" ]]; then
+            echo "::notice::Skipping MCP Registry publication; configure MCP_REGISTRY_PRIVATE_KEY in the mcp-registry environment."
+            exit 0
+          fi
+          for attempt in {1..30}; do
+            if curl --fail --silent "https://pypi.org/pypi/rnds/${GITHUB_REF_NAME#v}/json" -o /dev/null; then
+              break
+            fi
+            if [[ "$attempt" == 30 ]]; then
+              echo "::error::The rnds release was not available on PyPI."
+              exit 1
+            fi
+            sleep 10
+          done
+          curl --fail --silent --show-error --location \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" \
+            --output mcp-publisher.tar.gz
+          printf '%s  mcp-publisher.tar.gz\n' "$MCP_PUBLISHER_SHA256" | sha256sum --check
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher login dns --domain voa.health --private-key "$MCP_REGISTRY_PRIVATE_KEY"
+          ./mcp-publisher publish server.json
