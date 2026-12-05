@@ -1,9 +1,11 @@
 import hashlib
 import io
 import json
+import os
 import tarfile
 from importlib import import_module
 from pathlib import Path
+from stat import S_IMODE
 from types import ModuleType
 
 import pytest
@@ -180,7 +182,17 @@ def test_fonte_valida_antes_de_substituir_arquivos(
         if cenario == "corpo_acima_do_limite":
             assert leituras["cnes"] == len(recursos["cnes"]) + 1
     else:
-        assert manutencao.main(["fonte"]) == 0
+        existente = destinos["pacote"]
+        novo = destinos["cnes"]
+        existente.chmod(0o604)
+        novo.unlink()
+        anterior = os.umask(0o027)
+        try:
+            assert manutencao.main(["fonte"]) == 0
+        finally:
+            os.umask(anterior)
+        assert S_IMODE(existente.stat().st_mode) == 0o604
+        assert S_IMODE(novo.stat().st_mode) == 0o640
         assert json.loads(destinos["pacote"].read_bytes())["metadata"]["sha256"] == sha256
         for nome, conteudo in recursos.items():
             assert destinos[nome].read_bytes() == manutencao._json_bytes(json.loads(conteudo))

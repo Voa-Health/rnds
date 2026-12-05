@@ -16,7 +16,8 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from stat import S_IMODE
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -132,10 +133,15 @@ def _gravar_fontes(fontes: dict[Path, bytes]) -> None:
     temporarios = {}
     with ExitStack() as limpeza:
         for destino, conteudo in fontes.items():
-            with NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
-                temporario = Path(arquivo.name)
-                limpeza.callback(temporario.unlink, missing_ok=True)
-                arquivo.write(conteudo)
+            pasta = limpeza.enter_context(TemporaryDirectory(dir=destino.parent))
+            temporario = Path(pasta) / destino.name
+            temporario.write_bytes(conteudo)
+            try:
+                modo = S_IMODE(destino.stat().st_mode)
+            except FileNotFoundError:
+                pass
+            else:
+                temporario.chmod(modo)
             temporarios[destino] = temporario
         for destino, temporario in temporarios.items():
             os.replace(temporario, destino)
