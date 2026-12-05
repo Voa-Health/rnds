@@ -8,9 +8,15 @@ import argparse
 import hashlib
 import json
 import logging
+import os
+import re
 import sys
 import urllib.request
+from contextlib import ExitStack
+from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -34,7 +40,53 @@ from rnds.validacao import CODIGOS
 OUT_CODIGOS = ROOT / "src" / "rnds" / "_data" / "codigos.json"
 OUT_DOC = ROOT / "docs" / "codigos.md"
 OUT_FERRAMENTAS = ROOT / "tests" / "ferramentas.json"
+MANIFESTO = NOMES_PATH / "manifesto.json"
 URL_NAMINGSYSTEM = "https://rnds-fhir.saude.gov.br/NamingSystem-{}.json"
+
+
+@dataclass(frozen=True)
+class _Fonte:
+    """Identifique uma fonte oficial e os limites do download."""
+
+    url: str
+    sha256: str
+    max_bytes: int
+
+
+def _sem_chaves_repetidas(pares: list[tuple[str, object]]) -> dict[str, object]:
+    """Rejeite entradas ambíguas no manifesto."""
+    dados = dict(pares)
+    if len(dados) != len(pares):
+        raise ValueError("Chave repetida no manifesto de fontes.")
+    return dados
+
+
+def _ler_manifesto() -> dict[str, _Fonte]:
+    """Confira a lista completa de origens, hashes e tamanhos aceitos."""
+    dados = json.loads(
+        MANIFESTO.read_text(encoding="utf-8"), object_pairs_hook=_sem_chaves_repetidas
+    )
+    urls = {"pacote": PACOTE_URL, **{nome: URL_NAMINGSYSTEM.format(nome) for nome in NOMES}}
+    if not isinstance(dados, dict) or dados.keys() != urls.keys():
+        raise ValueError("O manifesto deve listar o pacote e todos os NamingSystems.")
+    fontes = {}
+    for nome, url in urls.items():
+        entrada = dados[nome]
+        if not isinstance(entrada, dict) or set(entrada) != {"url", "sha256", "max_bytes"}:
+            raise ValueError(f"Entrada inválida no manifesto de fontes: {nome}.")
+        sha256, max_bytes = entrada["sha256"], entrada["max_bytes"]
+        if (
+            entrada["url"] != url
+            or not isinstance(sha256, str)
+            or re.fullmatch(r"[0-9a-f]{64}", sha256) is None
+            or type(max_bytes) is not int
+            or not 0 < max_bytes < sys.maxsize
+        ):
+            raise ValueError(f"URL, SHA-256 ou tamanho inválido no manifesto: {nome}.")
+        fontes[nome] = _Fonte(url, sha256, max_bytes)
+    if fontes["pacote"].sha256 != PACOTE_SHA256:
+        raise ValueError("O SHA-256 do pacote no manifesto não corresponde ao valor fixado.")
+    return fontes
 
 
 def _verificar_ambientes() -> bool:
@@ -55,10 +107,38 @@ def _verificar_ambientes() -> bool:
     return True
 
 
-def _baixar(url: str) -> bytes:
-    """Baixe uma fonte pública com limite de tempo."""
+def _baixar(url: str, limite: int) -> bytes:
+    """Baixe uma fonte pública com limites de tempo e tamanho."""
     with urllib.request.urlopen(url, timeout=120) as resposta:
-        return resposta.read()
+        tamanho = resposta.headers.get("Content-Length")
+        if tamanho is not None and int(tamanho) > limite:
+            raise ValueError("A fonte excede o tamanho máximo.")
+        conteudo = resposta.read(limite + 1)
+        if len(conteudo) > limite:
+            raise ValueError("A fonte excede o tamanho máximo.")
+        return conteudo
+
+
+def _baixar_fonte(fonte: _Fonte, nome: str) -> bytes:
+    """Confira o SHA-256 dos bytes recebidos antes de interpretar a fonte."""
+    conteudo = _baixar(fonte.url, fonte.max_bytes)
+    if hashlib.sha256(conteudo).hexdigest() != fonte.sha256:
+        raise ValueError(f"O SHA-256 da fonte {nome} não corresponde ao valor fixado.")
+    return conteudo
+
+
+def _gravar_fontes(fontes: dict[Path, bytes]) -> None:
+    """Prepare todos os arquivos e substitua cada fonte atomicamente."""
+    temporarios = {}
+    with ExitStack() as limpeza:
+        for destino, conteudo in fontes.items():
+            with NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
+                temporario = Path(arquivo.name)
+                limpeza.callback(temporario.unlink, missing_ok=True)
+                arquivo.write(conteudo)
+            temporarios[destino] = temporario
+        for destino, temporario in temporarios.items():
+            os.replace(temporario, destino)
 
 
 def _escrever_ou_comparar(path: Path, esperado: bytes, *, check: bool) -> bool:
@@ -98,21 +178,16 @@ def _artefatos(*, check: bool) -> bool:
 
 
 def fonte() -> int:
-    """Atualize a fonte versionada com o pacote oficial fixado."""
-    pacote = _baixar(PACOTE_URL)
-    if hashlib.sha256(pacote).hexdigest() != PACOTE_SHA256:
-        raise ValueError("O SHA-256 do pacote baixado não corresponde ao valor fixado.")
-    extraido = extrair_pacote(pacote)
-    nomeacoes: dict[str, bytes] = {}
+    """Atualize as fontes versionadas somente após validar todos os downloads."""
+    manifesto = _ler_manifesto()
+    pacote = _baixar_fonte(manifesto["pacote"], "pacote")
+    fontes = {FONTE: _json_bytes(extrair_pacote(pacote))}
     for nome in NOMES:
-        conteudo = _baixar(URL_NAMINGSYSTEM.format(nome))
-        naming = json.loads(conteudo)
-        if naming.get("resourceType") != "NamingSystem":
+        naming = json.loads(_baixar_fonte(manifesto[nome], nome))
+        if not isinstance(naming, dict) or naming.get("resourceType") != "NamingSystem":
             raise ValueError(f"Fonte NamingSystem inválida: {nome}")
-        nomeacoes[nome] = _json_bytes(naming)
-    _escrever_ou_comparar(FONTE, _json_bytes(extraido), check=False)
-    for nome, conteudo in nomeacoes.items():
-        _escrever_ou_comparar(NOMES_PATH / f"NamingSystem-{nome}.json", conteudo, check=False)
+        fontes[NOMES_PATH / f"NamingSystem-{nome}.json"] = _json_bytes(naming)
+    _gravar_fontes(fontes)
     return 0
 
 
@@ -130,13 +205,14 @@ def main(argv: list[str] | None = None) -> int:
             return fonte()
         if args.comando == "artefatos":
             return 0 if _artefatos(check=args.check) else 1
+        _ler_manifesto()
         return verificar_repositorio(
             ROOT,
             IG_VERSION,
             PACOTE_SHA256,
             lambda: _artefatos(check=True) and _verificar_ambientes(),
         )
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as erro:
+    except (OSError, ValueError, KeyError, HTTPException) as erro:
         logging.error("%s", erro)
         return 1
 
