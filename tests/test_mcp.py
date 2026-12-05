@@ -8,6 +8,7 @@ from pathlib import Path
 import anyio
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
+from test_identificadores import CNS_SINTETICO, conferir
 
 from rnds._mcp import TOOLS, _executar, _resultado_tool, criar_servidor
 from rnds._mcp_metadata import FERRAMENTAS
@@ -24,8 +25,8 @@ def test_manifesto_corresponde_ao_servidor() -> None:
 
 def test_servidor_e_respostas_das_ferramentas() -> None:
     assert criar_servidor() is not None
-    identificador = _executar("rnds_identificador", {"tipo": "cns", "valor": "712345678901236"})
-    assert identificador["valido"] is True
+    identificador = _executar("rnds_identificador", {"tipo": "cns", "valor": CNS_SINTETICO})
+    conferir(identificador["valido"] is True, "Resposta da consulta de CNS")
     assert _executar("rnds_codigos", {})[0]["tipo"] == "CodeSystem"
     nacionalidade = "https://rnds-fhir.saude.gov.br/CodeSystem/BRNacionalidade"
     resultado_nacionalidade = _executar(
@@ -83,7 +84,7 @@ def test_erro_mcp_para_argumentos_ausentes_ou_nao_textuais() -> None:
     casos = (
         ("rnds_identificador", {}, "tipo"),
         ("rnds_identificador", {"tipo": "cpf"}, "valor"),
-        ("rnds_identificador", {"tipo": 1, "valor": "98765432100"}, "tipo"),
+        ("rnds_identificador", {"tipo": 1, "valor": "invalido"}, "tipo"),
         ("rnds_identificador", {"tipo": "cpf", "valor": 1}, "valor"),
         ("rnds_codigos", {"sistema": 1}, "sistema"),
         ("rnds_codigos", {"sistema": "urn:synthetic", "codigo": 1}, "codigo"),
@@ -138,7 +139,7 @@ def test_servidor_stdio_com_cliente_mcp() -> None:
             ferramentas = await cliente.list_tools()
             resultado = await cliente.call_tool(
                 "rnds_identificador",
-                {"tipo": "cns", "valor": "712345678901236"},
+                {"tipo": "cns", "valor": CNS_SINTETICO},
             )
             validacao = await cliente.call_tool(
                 "rnds_validate",
@@ -155,7 +156,7 @@ def test_servidor_stdio_com_cliente_mcp() -> None:
                 "rnds_codigos",
                 "rnds_validate",
             }
-            assert json.loads(resultado.content[0].text)["valido"] is True
+            conferir(json.loads(resultado.content[0].text)["valido"] is True, "CNS via stdio")
             assert json.loads(validacao.content[0].text) == {"achados": []}
 
     anyio.run(consultar)

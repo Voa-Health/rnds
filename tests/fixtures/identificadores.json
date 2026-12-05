@@ -1,14 +1,15 @@
 {
+  "origem": {
+    "descricao": "Bases artificiais de dígitos repetidos ou alternados, sem consulta a cadastros; dígitos verificadores calculados por módulo 11.",
+    "cpf": "https://www.macoratti.net/alg_cpf.htm",
+    "cns": "https://integracao.esusab.ufsc.br/v211/docs/algoritmo_CNS.html"
+  },
   "cpf": {
-    "validos": [
-      "98765432100",
-      "987.654.321-00",
-      "52998224725",
-      "529.982.247-25"
-    ],
+    "base": "246246246",
+    "validos": ["24624624653", "246.246.246-53"],
     "invalidos": [null, "", "11111111111", "98765432101", "123"],
     "plausibilidade": [
-      ["98765432100", true],
+      ["98765432101", true],
       ["11222222222", false],
       ["1234567890", false],
       [null, false],
@@ -16,31 +17,27 @@
       [":0", false],
       ["00000000000", false],
       ["", false],
-      ["52998224725", true],
-      ["529.982.247-25", true],
+      ["52998224726", true],
+      ["529.982.247-26", true],
       ["11122233344", true],
-      ["12345678909", true]
+      ["12345678900", true]
     ]
   },
   "cns": {
-    "definitivos": ["123456789010000", "100000000060018"],
-    "provisorios": ["712345678901236"],
-    "invalidos": [
-      null,
-      "",
-      "777777777777777",
-      "612345678901236",
-      "712345678901237",
-      "100000000060008"
-    ],
-    "quinto_digito": ["712345678901236", "712355678901236"],
+    "bases": {
+      "definitivos": ["12468024680", "21357913572"],
+      "provisorio": "70420420420420"
+    },
+    "definitivos": ["124680246800001", "213579135720018"],
+    "provisorios": ["704204204204207"],
+    "invalidos": [null, "", "777777777777777", "612345678901236", "712345678901237", "100000000060008"],
     "plausibilidade": [
-      ["123456789010000", true],
+      ["123456789010001", true],
       ["112222222222222", false],
       ["12345678901234", false],
       [null, false],
       ["999999999999999", false],
-      ["700500000000000", true]
+      ["700500000000001", true]
     ]
   },
   "cnes": {

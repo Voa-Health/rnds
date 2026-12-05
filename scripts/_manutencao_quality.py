@@ -18,7 +18,7 @@ LIMITES = {
     "comment_lines": 2,
     "module_lines": 600,
     "test_files": 9,
-    "test_functions": 42,
+    "test_functions": 43,
 }
 _TERMOS = re.compile(
     r"charcot|voa-backend|api\.voa\.health|"

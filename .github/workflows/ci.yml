@@ -74,7 +74,17 @@ jobs:
       - run: uv run python -c "import zipfile,glob; z=zipfile.ZipFile(glob.glob('dist/*.whl')[0]); assert any(n.endswith('_data/codigos.json') for n in z.namelist()); assert any(n.endswith('_data/ambientes.json') for n in z.namelist()); assert any(n.endswith('py.typed') for n in z.namelist())"
       - run: python -m venv /tmp/rnds-base
       - run: wheel=$(printf '%s\n' dist/*.whl) && /tmp/rnds-base/bin/pip install "$wheel"
-      - run: /tmp/rnds-base/bin/rnds cns 712345678901236
+      - run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          casos = json.loads(Path("tests/fixtures/identificadores.json").read_text(encoding="utf-8"))
+          cns = casos["cns"]["definitivos"][0]
+          resultado = subprocess.run(["/tmp/rnds-base/bin/rnds", "cns", cns], capture_output=True)
+          raise SystemExit(resultado.returncode)
+          PY
       - run: /tmp/rnds-base/bin/rnds validate tests/fixtures/bundles/valido.json
 
   mcp:
