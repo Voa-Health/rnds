@@ -50,8 +50,8 @@ pip install rnds
 ```python
 from rnds import cnes, cns, cpf, validar
 
-cpf.valido("987.654.321-00")
-cns.valido("712345678901236")
+cpf.valido("123.456.789-00")
+cns.valido("000000000000000")
 cnes.valido("1234567")
 
 bundle = {"resourceType": "Bundle", "type": "collection", "entry": []}
@@ -101,8 +101,8 @@ identificador ou código inválido e Bundle com erros, e `2` para uso inválido 
 entrada ilegível.
 
 ```sh
-$ rnds cpf 987.654.321-00
-{"identifica_pessoa": true, "sistema": "http://rnds.saude.gov.br/fhir/r4/NamingSystem/cpf", "tipo": "cpf", "valido": true, "valor": "98765432100"}
+$ rnds cpf 123.456.789-00
+{"identifica_pessoa": true, "sistema": "http://rnds.saude.gov.br/fhir/r4/NamingSystem/cpf", "tipo": "cpf", "valido": false, "valor": "12345678900"}
 ```
 
 ## Para quem é
@@ -267,7 +267,7 @@ from rnds.cliente import ClienteEhr, Token
 
 autorizacao = Token("autorizacao-sintetica", datetime.now(timezone.utc) + timedelta(minutes=30))
 bundle = {"resourceType": "Bundle", "type": "collection", "entry": []}
-with ClienteEhr(autorizacao, "712345678901236", "homologacao") as cliente:
+with ClienteEhr(autorizacao, "CNS_REQUISITANTE", "homologacao") as cliente:
     envio = cliente.enviar(bundle)
     avisos = envio.avisos
 ```
@@ -366,7 +366,7 @@ O cliente não altera o Bundle do chamador.
 from rnds.codigos import busca, valido
 from rnds.sistemas import LOCAL_CPF, para_oficial
 
-para_oficial({"system": LOCAL_CPF, "value": "98765432100"})
+para_oficial({"system": LOCAL_CPF, "value": "<CPF>"})
 valido("https://rnds-fhir.saude.gov.br/CodeSystem/BRNacionalidade", "B")
 
 url = "https://rnds-fhir.saude.gov.br/ValueSet/BRResultadoQualitativoExame-2.0"

@@ -58,3 +58,15 @@ O recorte está versionado em `scripts/fontes/rnds-1.0.0.json`. A geração dos 
 - CNS: https://rnds-fhir.saude.gov.br/NamingSystem-cns.json
 - CNES: https://rnds-fhir.saude.gov.br/NamingSystem-cnes.json
 - O campo `uniqueId` de tipo URI define o valor esperado em `Identifier.system`.
+
+## Atualização das fontes
+
+`scripts/fontes/manifesto.json` fixa a URL, o tamanho máximo e o SHA-256 dos
+bytes originais de cada download. Os hashes dos NamingSystems foram conferidos
+comparando o JSON normalizado das respostas com os arquivos já versionados.
+Qualquer mudança na fonte deve ser revisada antes de atualizar o hash no manifesto.
+O hash do pacote também precisa coincidir com o valor fixado na extração.
+
+`uv run python scripts/manutencao.py fonte` verifica todos os downloads antes
+de substituir os arquivos de fonte. `uv run python scripts/manutencao.py artefatos`
+regenera os índices offline.
