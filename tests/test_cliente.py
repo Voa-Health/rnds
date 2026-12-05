@@ -14,8 +14,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
+from test_identificadores import CNS_SINTETICO, CPF_SINTETICO, conferir
 
-from rnds import cnes, cns, cpf, sistemas
+from rnds import cnes, sistemas
 from rnds.__main__ import main
 from rnds._mcp_metadata import FERRAMENTAS
 from rnds.cliente import (
@@ -36,8 +37,8 @@ from rnds.cliente import (
     obter_token,
 )
 
-_CNS = next(str(n) for n in range(712345678901230, 712345678901250) if cns.valido(str(n)))
-_CPF = next(str(n) for n in range(98765432000, 98765432200) if cpf.valido(str(n)))
+_CNS = CNS_SINTETICO
+_CPF = CPF_SINTETICO
 _CNES = "1234567"
 _VALOR = "autorizacao-sintetica"
 _TOKEN = Token(_VALOR, datetime.now(timezone.utc) + timedelta(minutes=30))
@@ -66,7 +67,7 @@ def test_enderecos_consultas_e_catalogo(capsys) -> None:
 
     def responder(req):
         vistos.append(req)
-        assert req.headers["Authorization"] == _CNS
+        conferir(req.headers["Authorization"] == _CNS, "CNS no cabeçalho de consulta")
         assert req.headers["X-Authorization-Server"] == f"Bearer {_VALOR}"
         return httpx.Response(200, json={"resourceType": "Bundle", "entry": []})
 
@@ -75,18 +76,29 @@ def test_enderecos_consultas_e_catalogo(capsys) -> None:
             _TOKEN, _CNS, ambiente, uf, transport=httpx.MockTransport(responder)
         ) as cli:
             assert cli.paciente(cpf=_CPF) == {"resourceType": "Bundle", "entry": []}
-            assert vistos[-1].url.params["identifier"] == f"{sistemas.CPF}|{_CPF}"
+            conferir(
+                vistos[-1].url.params["identifier"] == f"{sistemas.CPF}|{_CPF}", "CPF do paciente"
+            )
             cli.paciente(cns=_CNS)
-            assert vistos[-1].url.params["identifier"] == f"{sistemas.CNS}|{_CNS}"
+            conferir(
+                vistos[-1].url.params["identifier"] == f"{sistemas.CNS}|{_CNS}", "CNS do paciente"
+            )
             cli.profissional(cns=_CNS)
-            assert vistos[-1].url.path.endswith("/Practitioner/" + _CNS)
+            conferir(vistos[-1].url.path.endswith("/Practitioner/" + _CNS), "CNS do profissional")
             cli.profissional(cpf=_CPF)
-            assert vistos[-1].url.params["identifier"] == f"{sistemas.CPF}|{_CPF}"
+            conferir(
+                vistos[-1].url.params["identifier"] == f"{sistemas.CPF}|{_CPF}",
+                "CPF do profissional",
+            )
             cli.lotacoes(_CNS, _CNES)
-            assert dict(vistos[-1].url.params) == {
-                "practitioner.identifier": f"{sistemas.CNS}|{_CNS}",
-                "organization.identifier": f"{sistemas.CNES}|{_CNES}",
-            }
+            conferir(
+                dict(vistos[-1].url.params)
+                == {
+                    "practitioner.identifier": f"{sistemas.CNS}|{_CNS}",
+                    "organization.identifier": f"{sistemas.CNES}|{_CNES}",
+                },
+                "Parâmetros da consulta de lotações",
+            )
             for valor in (_CNES, "12345678000100"):
                 cli.estabelecimento(valor)
                 assert vistos[-1].url.path.endswith("/Organization/" + valor)
@@ -219,8 +231,11 @@ def test_erros_redirecionamento_e_logs(caplog) -> None:
         assert erro.value.codigo == (f"EHR-ERR{codigo}" if codigo else None)
         assert erro.value.issues == achados
         for valor in (_VALOR, _CNS, _CPF):
-            assert valor not in str(erro.value) and valor not in repr(erro.value)
-            assert valor not in caplog.text
+            conferir(
+                valor not in str(erro.value) and valor not in repr(erro.value),
+                "Erro sem identificadores ou autorização",
+            )
+            conferir(valor not in caplog.text, "Logs sem identificadores ou autorização")
     for status, corpo, classe in (
         (401, b"", NaoAutenticado),
         (422, b"html", RequisicaoRecusada),
@@ -289,7 +304,7 @@ def test_erros_redirecionamento_e_logs(caplog) -> None:
     def responder_envio(req):
         vistos.append(req)
         assert req.method == "POST"
-        assert req.headers["Authorization"] == _CNS
+        conferir(req.headers["Authorization"] == _CNS, "CNS no cabeçalho de envio")
         assert req.headers["X-Authorization-Server"] == f"Bearer {_VALOR}"
         assert req.headers["Content-Type"] == "application/json"
         return resposta
@@ -322,7 +337,7 @@ def test_erros_redirecionamento_e_logs(caplog) -> None:
         }
         assert all(a.severity == "warning" for a in cli.enviar(aviso).avisos)
         assert cli.enviar(aviso).avisos
-        assert json.loads(vistos[-1].content) == aviso
+        conferir(json.loads(vistos[-1].content) == aviso, "Bundle com aviso")
         for location in (None, "", " "):
             resposta = httpx.Response(
                 201, headers={} if location is None else {"Location": location}
@@ -349,15 +364,18 @@ def test_erros_redirecionamento_e_logs(caplog) -> None:
             assert falha_envio.value.issues == [{"diagnostics": "EHR-ERR866"}]
             assert len(vistos) == antes + 1
         resposta = httpx.Response(200, json={"access_token": "contexto-sintetico"})
-        assert cli.contexto_atendimento(cnes=_CNES, cns_paciente=_CNS) == {
-            "access_token": "contexto-sintetico"
-        }
+        contexto = cli.contexto_atendimento(cnes=_CNES, cns_paciente=_CNS)
+        assert contexto == {"access_token": "contexto-sintetico"}
         assert vistos[-1].url.path == "/api/contexto-atendimento"
-        assert json.loads(vistos[-1].content) == {
-            "cnes": _CNES,
-            "cnsProfissional": _CNS,
-            "cnsPaciente": _CNS,
-        }
+        conferir(
+            json.loads(vistos[-1].content)
+            == {
+                "cnes": _CNES,
+                "cnsProfissional": _CNS,
+                "cnsPaciente": _CNS,
+            },
+            "Identificadores do contexto de atendimento",
+        )
         antes = len(vistos)
         for args in ({"cnes": "x", "cns_paciente": _CNS}, {"cnes": _CNES, "cns_paciente": "x"}):
             with pytest.raises(ValueError, match="Identificador inválido"):
@@ -401,7 +419,7 @@ def test_erros_redirecionamento_e_logs(caplog) -> None:
         "conteudo-sigiloso",
         "resourceType",
     ):
-        assert sigiloso not in caplog.text
+        conferir(sigiloso not in caplog.text, "Logs sem dados sigilosos")
 
 
 def test_mtls_temporario_removido(monkeypatch) -> None:

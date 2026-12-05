@@ -1,0 +1,22 @@
+{
+  "pacote": {
+    "url": "https://rnds-fhir.saude.gov.br/package.tgz",
+    "sha256": "2888bec577dd55c748c2b5aee70050a65b5e4e57c7464b7be23819410ab61bd8",
+    "max_bytes": 4194304
+  },
+  "cpf": {
+    "url": "https://rnds-fhir.saude.gov.br/NamingSystem-cpf.json",
+    "sha256": "d853dbce403b1cb8e31db7ff6087c9b2ae53ee397a293bc2f6f939a32b9b1075",
+    "max_bytes": 1048576
+  },
+  "cns": {
+    "url": "https://rnds-fhir.saude.gov.br/NamingSystem-cns.json",
+    "sha256": "899f60575b5595ec4b2919f09c87031c079963af1c6e723f50b8f6f9e039d38d",
+    "max_bytes": 1048576
+  },
+  "cnes": {
+    "url": "https://rnds-fhir.saude.gov.br/NamingSystem-cnes.json",
+    "sha256": "4938990f87a5f4da176c3212defa175aac7f6ed0bf0813d860bc34380e3bddd0",
+    "max_bytes": 1048576
+  }
+}
