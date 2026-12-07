@@ -4,6 +4,8 @@ import io
 import json
 from pathlib import Path
 
+from test_identificadores import CPF_SINTETICO, CPF_SINTETICO_MASCARADO, conferir
+
 import rnds.__main__ as cli
 import rnds._consulta as consulta
 from rnds.__main__ import main
@@ -12,15 +14,20 @@ from rnds.validacao import LIMITE_BYTES
 
 
 def test_cli_identificadores_json_e_status(capsys) -> None:
-    assert main(["cpf", "987.654.321-00"]) == 0
+    status = main(["cpf", CPF_SINTETICO_MASCARADO])
     cpf = json.loads(capsys.readouterr().out)
-    assert cpf == {
-        "tipo": "cpf",
-        "valor": "98765432100",
-        "valido": True,
-        "sistema": CPF,
-        "identifica_pessoa": True,
-    }
+    assert status == 0
+    conferir(
+        cpf
+        == {
+            "tipo": "cpf",
+            "valor": CPF_SINTETICO,
+            "valido": True,
+            "sistema": CPF,
+            "identifica_pessoa": True,
+        },
+        "Resposta da consulta de CPF",
+    )
     assert main(["cns", "712345678901237"]) == 1
     cns = json.loads(capsys.readouterr().out)
     assert cns["sistema"] == CNS

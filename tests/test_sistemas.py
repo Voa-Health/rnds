@@ -32,7 +32,7 @@ def test_sistemas_oficiais_correspondem_aos_namingsystems() -> None:
 def test_para_oficial_copia_e_preserva_os_campos() -> None:
     identificador = {
         "system": LOCAL_CPF,
-        "value": "987.654.321-00",
+        "value": "123.456.789-00",
         "extension": [{"url": "urn:synthetic", "valueString": "Exemplo"}],
     }
     resultado = para_oficial(identificador)
